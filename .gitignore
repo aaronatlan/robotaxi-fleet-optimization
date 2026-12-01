@@ -1,0 +1,31 @@
+# Data (rebuilt by scripts/, see data/README.md)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.parquet
+
+# Julia
+Manifest.toml
+
+# LaTeX
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# Python
+__pycache__/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+.ipynb_checkpoints/
+
+# Local assistant files
+CLAUDE.md
+CLAUDE.local.md
+.claude/

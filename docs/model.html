@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robotaxi Fleet Model</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"
+  onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}]})"></script>
+<style>
+:root{
+  --bg:#fbfaf7; --card:#ffffff; --ink:#1d1d1f; --muted:#5f6368; --line:#e3e0d8;
+  --accent:#1f5fa8; --accent-soft:#e8f0fa; --warn:#9a5b00; --warn-soft:#fff4e0;
+  --ok:#2e7d4f; --ok-soft:#e7f5ec; --code:#f3f1ec;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#16171a; --card:#1f2024; --ink:#ececec; --muted:#a3a7ad; --line:#33353a;
+    --accent:#7fb0ef; --accent-soft:#1d2a3b; --warn:#f0b35c; --warn-soft:#33281a;
+    --ok:#7dcf9c; --ok-soft:#1b2f23; --code:#26282d;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16171a; --card:#1f2024; --ink:#ececec; --muted:#a3a7ad; --line:#33353a;
+  --accent:#7fb0ef; --accent-soft:#1d2a3b; --warn:#f0b35c; --warn-soft:#33281a;
+  --ok:#7dcf9c; --ok-soft:#1b2f23; --code:#26282d;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+main{max-width:920px;margin:0 auto;padding:32px 16px 80px}
+h1{font-size:1.9rem;line-height:1.25;margin:0 0 6px}
+h2{font-size:1.35rem;margin:48px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:1.08rem;margin:26px 0 6px}
+p{margin:8px 0}
+.sub{color:var(--muted);margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
+.big{font-size:1.1rem}
+.idea{background:var(--accent-soft);border-left:4px solid var(--accent);border-radius:8px;padding:12px 16px;margin:14px 0}
+.warn{background:var(--warn-soft);border-left:4px solid var(--warn);border-radius:8px;padding:12px 16px;margin:14px 0}
+.ok{background:var(--ok-soft);border-left:4px solid var(--ok);border-radius:8px;padding:12px 16px;margin:14px 0}
+.ex{font-size:.95rem;color:var(--muted);margin-top:6px}
+.ex b{color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:.93rem;margin:10px 0}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--muted);font-size:.82rem;text-transform:uppercase;letter-spacing:.03em}
+.tw{overflow-x:auto}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.88em}
+abbr{text-decoration:underline dotted;cursor:help}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 4px}
+nav a{font-size:.85rem;color:var(--accent);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--card)}
+.tag{display:inline-block;font-size:.75rem;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-left:6px;vertical-align:middle}
+.cnum{display:inline-block;min-width:28px;height:28px;line-height:28px;text-align:center;border-radius:50%;background:var(--accent);color:var(--bg);font-weight:700;font-size:.9rem;margin-right:8px}
+svg text{fill:var(--ink);font-family:-apple-system,Helvetica,Arial,sans-serif}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0}
+</style>
+</head>
+<body>
+<main>
+
+<h1>Robotaxi fleet in Manhattan: the optimization model</h1>
+<p class="sub">MIT 15.C57 Optimization Methods, term project. The deterministic one-day LP with fixed depots, explained step by step. The running example uses 30-min slots; the code uses 10-min slots and 29 zones.</p>
+
+<nav>
+  <a href="#idea">1. The idea</a><a href="#sets">2. Indices</a><a href="#params">3. Parameters</a>
+  <a href="#vars">4. Variables</a><a href="#obj">5. Objective</a><a href="#cons">6. Constraints</a>
+  <a href="#full">7. Full model</a><a href="#out">8. Outputs</a><a href="#data">9. Data map</a>
+  <a href="#caveats">10. Caveats</a><a href="#gloss">Glossary</a>
+</nav>
+
+<!-- 1 -->
+<h2 id="idea">1. The idea in one picture</h2>
+<div class="idea big">
+We run a fleet of \(N\) electric robotaxis in Manhattan for one day. The fleet size and the depots are fixed. Every 30 minutes, for every zone and every battery level, the model decides <b>how many</b> cars serve a rider, drive empty to another zone, charge at a depot, or wait. Goal: <b>maximize the day's profit</b>.
+</div>
+
+<p>We do not follow individual cars. Cars are identical, so we only count them. A car is described by its <b>state</b>: (zone, battery level, time). Each decision is an <b>arc</b> that moves cars from one state to another:</p>
+
+<div class="card">
+<svg viewBox="0 0 760 250" width="100%" role="img" aria-label="Four possible moves from a state (zone o, battery b, time t)">
+  <defs><marker id="ar" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#1f5fa8"/></marker></defs>
+  <rect x="20" y="95" width="170" height="56" rx="10" fill="none" stroke="#1f5fa8" stroke-width="2"/>
+  <text x="105" y="119" text-anchor="middle" font-size="14" font-weight="600">state (o, b, t)</text>
+  <text x="105" y="139" text-anchor="middle" font-size="12">zone o, battery b, slot t</text>
+
+  <line x1="190" y1="105" x2="470" y2="30" stroke="#1f5fa8" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="190" y1="115" x2="470" y2="95" stroke="#1f5fa8" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="190" y1="135" x2="470" y2="160" stroke="#1f5fa8" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="190" y1="145" x2="470" y2="225" stroke="#1f5fa8" stroke-width="2" marker-end="url(#ar)"/>
+
+  <text x="300" y="52" font-size="12">serve s</text>
+  <text x="300" y="98" font-size="12">reposition r</text>
+  <text x="300" y="160" font-size="12">charge c</text>
+  <text x="300" y="203" font-size="12">wait w</text>
+
+  <text x="480" y="28" font-size="13">(d, b − energy, t + τ<tspan font-size="9" dy="3">od</tspan><tspan dy="-3">)</tspan>  + fare</text>
+  <text x="480" y="98" font-size="13">(d, b − energy, t + τ<tspan font-size="9" dy="3">od</tspan><tspan dy="-3">)</tspan>  − km cost</text>
+  <text x="480" y="164" font-size="13">(depot zone, b + 1, t + 1)  − electricity</text>
+  <text x="480" y="229" font-size="13">(o, b, t + 1)  free</text>
+</svg>
+</div>
+
+<p>The whole model is a <abbr title="Network flow: a model where flows of units move along arcs of a graph, and at every node what comes in equals what goes out.">network flow</abbr> on this graph (zone × battery × time), which is why it stays an <abbr title="Linear program: linear objective, linear constraints, continuous variables. Solves fast and gives dual prices.">LP</abbr>. It is the formulation used by Rossi et al. (2018) and Estandia et al. (2021) for electric robotaxi fleets.</p>
+
+<div class="card ex">
+<b>Running example used throughout the page.</b> Slots of \(\Delta t = 30\) min (\(T = 48\) slots per day). Battery of 100 kWh cut into \(L = 4\) <b>intervals</b> of \(\Delta E = 25\) kWh: level 1 = [0, 25), level 2 = [25, 50), level 3 = [50, 75), level 4 = [75, 100] kWh. Chargers of \(q = 50\) kW, so one slot of charging adds \(50 \times 0.5 = 25\) kWh, exactly one level. Level \(b_{\min} = 1\) (below 25%) is the reserve: no riders, only a drive to a depot. At 5:00pm, 10 cars are in Midtown at level 3 (between 50% and 75%).
+</div>
+
+<!-- 2 -->
+<h2 id="sets">2. Indices (what we loop over)</h2>
+<div class="tw"><table>
+<tr><th>Symbol</th><th>Meaning</th><th>Size</th></tr>
+<tr><td>\(o, d \in Z\)</td><td>Zones (origin, destination). Manhattan <abbr title="TLC taxi zones: the official 263 zones NYC uses to report every Uber/Lyft/taxi trip. LocationID 1 to 263.">TLC taxi zones</abbr>, grouped into larger zones at first</td><td>20 to 30</td></tr>
+<tr><td>\(k \in K\)</td><td>Depots. Depot \(k\) sits in zone \(z_k\)</td><td>3 to 4</td></tr>
+<tr><td>\(t \in \{1,\dots,T\}\)</td><td>Time slots of the day. Time is <b>cyclic</b>: slot \(T+1\) is slot 1 (the day repeats)</td><td>48</td></tr>
+<tr><td>\(b \in \{1,\dots,L\}\)</td><td>Battery levels. Level \(b\) is the interval \(I_b = [(b-1)\Delta E,\ b\,\Delta E)\) of state of charge; \(L\) = top level</td><td>4</td></tr>
+</table></div>
+
+<!-- 3 -->
+<h2 id="params">3. Parameters (data, given to the model)</h2>
+<p>Where each one comes from is detailed in <a href="#data">section 9</a>.</p>
+<div class="tw"><table>
+<tr><th>Symbol</th><th>Meaning</th><th>Unit</th></tr>
+<tr><td>\(D_{odt}\)</td><td>Demand: trips requested from \(o\) to \(d\) starting in slot \(t\)</td><td>trips</td></tr>
+<tr><td>\(f_{odt}\)</td><td>Average fare of a trip \(o \to d\) starting in slot \(t\) (surge included)</td><td>$</td></tr>
+<tr><td>\(\tau_{od}\)</td><td>Travel time \(o \to d\), rounded up to whole slots (\(\ge 1\))</td><td>slots</td></tr>
+<tr><td>\(\ell_{od}\)</td><td>Distance \(o \to d\)</td><td>km</td></tr>
+<tr><td>\(e\)</td><td>Energy consumption of the car</td><td>kWh/km</td></tr>
+<tr><td>\(\Delta E\)</td><td>Energy in one battery level (battery capacity / \(L\))</td><td>kWh</td></tr>
+<tr><td>\(\beta_{od},\ \pi_{odb}\)</td><td>Battery levels used by a trip, split into a whole part and a fraction; \(\pi_{odb}\) is the probability of crossing a threshold for a car leaving at level \(b\), with \(\pi_{od1} = 0\) (see <a href="#c-flow">constraint 2</a> and constraint 6)</td><td>levels</td></tr>
+<tr><td>\(q\)</td><td>Power of one charger. Chosen so that one slot of charging = one level: \(q\,\Delta t = \Delta E\)</td><td>kW</td></tr>
+<tr><td>\(\eta\)</td><td>Charging efficiency (energy stored / energy drawn from the grid), about 0.9</td><td>-</td></tr>
+<tr><td>\(p_t\)</td><td>Electricity price in slot \(t\) (wholesale price + a fixed delivery charge)</td><td>$/kWh</td></tr>
+<tr><td>\(c_{\text{km}}\)</td><td>Cost per km driven (wear, tires, maintenance). Energy is <i>not</i> in it (see <a href="#obj">objective</a>)</td><td>$/km</td></tr>
+<tr><td>\(N\)</td><td>Fleet size</td><td>cars</td></tr>
+<tr><td>\(M_k\)</td><td>Number of chargers at depot \(k\)</td><td>chargers</td></tr>
+<tr><td>\(P_k\)</td><td>Grid connection (power cap) of depot \(k\)</td><td>kW</td></tr>
+<tr><td>\(b_{\min}\)</td><td>Lowest battery level a car may ever reach</td><td>level</td></tr>
+<tr><td>\(\alpha\)</td><td>Market share: fraction of today's Uber/Lyft demand our operator gets</td><td>-</td></tr>
+</table></div>
+
+<!-- 4 -->
+<h2 id="vars">4. Decision variables (what the model chooses)</h2>
+<p>All are <b>numbers of cars</b>, continuous and \(\ge 0\). With hundreds of cars, rounding the solution at the end changes almost nothing.</p>
+<div class="tw"><table>
+<tr><th>Variable</th><th>Meaning</th><th>Where the cars end up</th></tr>
+<tr><td>\(s_{odtb}\)</td><td>Cars at battery \(b\) that <b>serve a trip</b> \(o \to d\) starting in slot \(t\)</td><td>zone \(d\), slot \(t + \tau_{od}\), battery lower</td></tr>
+<tr><td>\(r_{odtb}\)</td><td>Cars at battery \(b\) that <b>drive empty</b> (reposition) \(o \to d\) in slot \(t\)</td><td>zone \(d\), slot \(t + \tau_{od}\), battery lower</td></tr>
+<tr><td>\(c_{ktb}\)</td><td>Cars at battery \(b\) <b>charging</b> at depot \(k\) during slot \(t\)</td><td>zone \(z_k\), slot \(t+1\), battery \(b+1\)</td></tr>
+<tr><td>\(w_{otb}\)</td><td>Cars at battery \(b\) <b>waiting</b> in zone \(o\) during slot \(t\)</td><td>zone \(o\), slot \(t+1\), same battery</td></tr>
+</table></div>
+
+<h3>Helper quantities (defined from the variables, for readability)</h3>
+<div class="tw"><table>
+<tr><th>Symbol</th><th>Definition</th><th>Use</th></tr>
+<tr><td>\(n_{otb}\)</td><td>Cars available in zone \(o\) with battery \(b\) at the start of slot \(t\)</td><td>Links arrivals and departures</td></tr>
+<tr><td>\(E_t = \dfrac{q\,\Delta t}{\eta}\displaystyle\sum_{k,b} c_{ktb}\)</td><td>Energy drawn from the grid in slot \(t\)</td><td>Electricity bill</td></tr>
+<tr><td>\(u_{odt} = D_{odt} - \sum_b s_{odtb}\)</td><td>Riders not served</td><td>Results ("trips lost")</td></tr>
+</table></div>
+
+<div class="ex card">
+<b>Example.</b> At 5:00pm in Midtown, the model might set \(s_{\text{Mid},\text{UES},17{:}00,3} = 6\) (6 cars at level 3 take riders to the Upper East Side), \(r_{\text{Mid},\text{Depot zone},17{:}00,3} = 0\) (nobody goes to charge at rush hour) and \(w_{\text{Mid},17{:}00,3} = 4\) (4 wait for the next requests). The "decision" is which variables are positive, not a 0/1/2/3 code per car.
+</div>
+
+<!-- 5 -->
+<h2 id="obj">5. Objective: maximize the day's profit</h2>
+$$\max\quad \underbrace{\sum_{o,d,t,b} \big(f_{odt} - c_{\text{km}}\,\ell_{od}\big)\, s_{odtb}}_{\text{fares minus wear on served trips}} \;-\; \underbrace{\sum_{o,d,t,b} c_{\text{km}}\,\ell_{od}\, r_{odtb}}_{\text{wear on empty km}} \;-\; \underbrace{\sum_{t} p_t\, E_t}_{\text{electricity bill}}$$
+
+<p><b>Term by term.</b> Each served trip brings its fare minus the wear of driving it. Each empty trip only costs wear. Electricity is paid when cars <i>charge</i>, at the price of that slot.</p>
+
+<div class="idea">
+<b>Why the energy used while driving is not counted per km.</b> The day is cyclic: every kWh spent driving has to be put back into a battery before the day ends. So it is already paid in \(\sum_t p_t E_t\), at the price of the hour when it was recharged. Counting it per km as well would count it twice. This is also why <b>timing</b> is the lever: the same kWh costs more or less depending on <i>when</i> it is recharged.
+</div>
+
+<div class="ex card"><b>Example.</b> A Midtown → UES trip at 5pm: fare \(f = \$22\), distance 4 km, \(c_{\text{km}} = \$0.10\), so it adds \(22 - 0.4 = \$21.60\). Charging one car for one slot at 3am draws \(25/0.9 \approx 28\) kWh at \$0.15, costing \$4.20. At 6pm, at \$0.30, it would cost \$8.40 <i>and</i> take the car off the road during the most profitable hour.</div>
+
+<!-- 6 -->
+<h2 id="cons">6. Constraints, one by one</h2>
+
+<h3><span class="cnum">1</span>Departures: every available car does exactly one thing</h3>
+$$n_{otb} \;=\; \sum_{d} s_{odtb} + \sum_{d} r_{odtb} + w_{otb} + \sum_{k:\, z_k = o} c_{ktb} \qquad \forall\, o, t, b$$
+<p>The cars available in zone \(o\) at battery \(b\) at the start of slot \(t\) are split between the four actions. Charging is only possible if the zone has a depot.</p>
+<p class="ex"><b>Example:</b> \(n_{\text{Mid},17{:}00,3} = 10 = 6\ (\text{serve}) + 0\ (\text{reposition}) + 4\ (\text{wait}) + 0\ (\text{charge})\).</p>
+
+<h3 id="c-flow"><span class="cnum">2</span>Arrivals: where the available cars come from</h3>
+<p><b>The difficulty.</b> A trip \(o \to d\) uses \(\varepsilon_{od} = e\,\ell_{od}\) kWh, far less than one level (a 4 km trip uses 0.8 kWh, a level is 25 kWh). Rounding a trip to "no level lost" makes driving free, so cars never charge. Rounding to "one level lost" makes every trip cost 25 kWh, so cars charge after two or three trips. Both are wrong. The fix comes from reading each level as an interval and asking <b>what proportion of cars crosses the lower threshold</b>.</p>
+
+<div class="card">
+<p><b>Assumption (uniform state of charge within a level).</b> The exact charge of a car at level \(b\) is unknown. We model it as \(X \sim \mathcal{U}(I_b)\), uniform on \(I_b = [a,\ a + \Delta E)\) with \(a = (b-1)\Delta E\).</p>
+
+<p><b>Proposition.</b> A car at level \(b\) makes a trip using \(\varepsilon \ge 0\) kWh. Write
+$$\frac{\varepsilon}{\Delta E} = \beta + \pi, \qquad \beta = \Big\lfloor \frac{\varepsilon}{\Delta E} \Big\rfloor \in \mathbb{N}, \qquad \pi \in [0, 1).$$
+Then the car arrives at level \(b - \beta\) with probability \(1 - \pi\), and at level \(b - \beta - 1\) with probability \(\pi\). In particular, the expected energy removed by the level model is \((\beta + \pi)\,\Delta E = \varepsilon\): the discretization is unbiased.</p>
+
+<p><b>Proof.</b> Let \(r = \pi\,\Delta E \in [0, \Delta E)\), so \(\varepsilon = \beta\,\Delta E + r\).</p>
+<p>(i) Shift by whole levels. \(Y = X - \beta\,\Delta E \sim \mathcal{U}[a',\ a' + \Delta E)\) with \(a' = a - \beta\,\Delta E\), i.e. \(Y\) is uniform on \(I_{b-\beta}\). Every car goes down exactly \(\beta\) levels.</p>
+<p>(ii) The remainder. The final charge is \(Y - r\). It falls below the lower threshold \(a'\) of \(I_{b-\beta}\) if and only if \(Y < a' + r\):
+$$P(Y - r < a') = P(Y < a' + r) = \frac{(a' + r) - a'}{\Delta E} = \frac{r}{\Delta E} = \pi.$$</p>
+<p>(iii) At most one more level. Since \(Y \ge a'\) and \(r < \Delta E\), \(Y - r > a' - \Delta E\), so a car that crosses \(a'\) lands in \(I_{b-\beta-1}\) and no lower.</p>
+<p>Hence the final level is \(b-\beta-1\) with probability \(\pi\) and \(b - \beta\) otherwise. Expected levels lost: \(\beta(1-\pi) + (\beta+1)\pi = \beta + \pi\), i.e. expected energy \((\beta+\pi)\Delta E = \varepsilon\). \(\blacksquare\)</p>
+</div>
+
+<p><b>In Manhattan, \(\beta = 0\) for every trip.</b> The longest trip inside Manhattan (Inwood to Battery Park) is about 20 km, so \(\varepsilon \le 20 \times 0.2 = 4\) kWh \(< \Delta E = 25\) kWh. Then \(\pi_{od} = \varepsilon_{od}/\Delta E\) is exactly <b>the proportion of cars that cross the lower threshold of their level</b>, and the others stay at the same level. \(\beta\) only matters with airports or much finer levels.</p>
+
+<p><b>From the proposition to the constraint.</b> The model counts flows of cars, so it applies the probabilities as proportions: out of \(x_{odtb}\) cars leaving level \(b\), \((1-\pi_{od})\,x_{odtb}\) arrive at level \(b\) and \(\pi_{od}\,x_{odtb}\) arrive at level \(b-1\). Cars available at level \(b\) are those that waited, those that finished charging from \(b-1\), and trip arrivals:</p>
+$$n_{otb} \;=\; \underbrace{w_{o,t-1,b}}_{\text{waited here}} \;+\; \underbrace{\sum_{k:\, z_k = o} c_{k,t-1,b-1}}_{\text{finished charging here}} \;+\; \sum_{d'} \Big[ (1-\pi_{d'o,\,b+\beta_{d'o}})\, x_{d'o,\,t-\tau_{d'o},\,b+\beta_{d'o}} \;+\; \pi_{d'o,\,b+\beta_{d'o}+1}\, x_{d'o,\,t-\tau_{d'o},\,b+\beta_{d'o}+1} \Big]$$
+<p>with \(x_{odtb} = s_{odtb} + r_{odtb}\) (served and empty trips move cars the same way). Indices outside the range are zero, and slot indices are cyclic.</p>
+<p>With \(\beta = 0\) (Manhattan), this simplifies to</p>
+$$n_{otb} = w_{o,t-1,b} + \sum_{k:\, z_k = o} c_{k,t-1,b-1} + \sum_{d'} \Big[(1-\pi_{d'ob})\, x_{d'o,\,t-\tau_{d'o},\,b} + \pi_{d'o,b+1}\, x_{d'o,\,t-\tau_{d'o},\,b+1}\Big]$$
+<p>The crossing probability is indexed by the <b>departure level</b>: \(\pi_{d'ob}\) applies to cars that left at \(b\). It equals \(e\,\ell_{d'o}/\Delta E\) for \(b \ge 2\) and 0 for \(b = 1\) (reserve, see constraint 6).</p>
+<p>In words: cars arriving at level \(b\) are those that left at \(b\) and did not cross the threshold, plus those that left at \(b+1\) and crossed it.</p>
+<p class="ex"><b>Example:</b> Midtown → UES, 4 km at 0.2 kWh/km = 0.8 kWh, so \(\pi = 0.8/25 = 0.032\). The 6 cars leave level 3 = [50, 75) kWh. Only the cars below 50.8 kWh cross 50 kWh, a proportion \(0.8/25 = 3.2\%\): 0.19 car drops to level 2, 5.81 stay at level 3. Energy removed: \(0.19 \times 25 = 4.8\) kWh \(= 6 \times 0.8\) kWh ✓.</p>
+
+<div class="warn">
+<p><b>What is exact, what is approximate.</b> Exact in expectation: the fleet's total energy use, hence the energy to recharge, the electricity bill and the load on depots. Approximate: the battery of a single car. After a trip, the cars that stay at level \(b\) are uniform on \([a,\ a + \Delta E - \varepsilon)\), not on \(I_b\). The model resets them to uniform at every step, so it has <b>no memory</b>: a car that has made 20 trips at level 3 is no more likely to drop than one that just arrived. With hundreds of cars and thousands of trips the errors average out. Finer levels (smaller \(\Delta E\)) reduce the error, at the cost of a larger model.</p>
+<p><b>Consistent with charging.</b> One slot adds exactly \(q\,\Delta t = \Delta E\), so a uniform on \(I_b\) becomes a uniform on \(I_{b+1}\): exactly one level up, and the assumption is preserved. The top level cannot charge (\(c_{ktL} = 0\)).</p>
+</div>
+
+<h3><span class="cnum">3</span>Demand: cannot serve more riders than ask</h3>
+$$\sum_{b} s_{odtb} \;\le\; D_{odt} \qquad \forall\, o, d, t$$
+<p>The gap \(D - \sum s\) is the number of riders lost. Without this constraint the model would invent riders.</p>
+
+<h3><span class="cnum">4</span>Chargers: no more charging cars than plugs</h3>
+$$\sum_{b} c_{ktb} \;\le\; M_k \qquad \forall\, k, t$$
+<p class="ex"><b>Example:</b> depot with 40 chargers: at most 40 cars charge at once, whatever the price of electricity.</p>
+
+<h3><span class="cnum">5</span>Depot power: the grid connection caps how many plugs can run at full power</h3>
+$$q \sum_{b} c_{ktb} \;\le\; P_k \qquad \forall\, k, t$$
+<p>This only matters if \(P_k < q\,M_k\), i.e. the depot has more plugs than its grid connection can feed. That is common in practice (a grid upgrade takes 1 to 3 years), and it is exactly the "chargers or power?" question.</p>
+<p class="ex"><b>Example:</b> 40 chargers of 50 kW = 2,000 kW, but a 1,500 kW connection, so at most 30 cars charge at once. The other 10 plugs sit idle.</p>
+
+<h3><span class="cnum">6</span>Battery: never below the safety level, never above full</h3>
+<p>Let \(Z_D = \{z_k : k \in K\}\) be the zones that have a depot. Level 1 (below 25%) is the <b>reserve</b>. Constraint 6 is a set of linear equalities:</p>
+$$
+\begin{aligned}
+&s_{odt1} = 0 && \forall\, o, d, t && \text{(6a) no riders from the reserve}\\
+&r_{odt1} = 0 && \forall\, o, t,\ d \notin Z_D && \text{(6b) from the reserve, only drive to a depot}\\
+&c_{ktL} = 0 && \forall\, k, t && \text{(6c) a full car cannot charge}
+\end{aligned}
+$$
+<p>and one <b>parameter definition</b>, used in constraint 2:</p>
+$$\pi_{odb} = \begin{cases} e\,\ell_{od}/\Delta E & \text{if } b \ge 2,\\[2pt] 0 & \text{if } b = 1. \end{cases}$$
+<p><b>Why it is linear.</b> The conditions "\(b = 1\)", "\(d \notin Z_D\)", "\(b = L\)" are on <b>indices</b>, known before solving, never on variables. Each line is an equality "variable = 0", i.e. the bounds \(0 \le s_{odt1} \le 0\). No big-M or binary is needed. (A real linearization would only be needed for a condition on a variable, such as "if \(c_{ktb} > 0\) then ...".) In code, the simplest is to <b>not create</b> these variables at all, which gives the same LP with fewer columns.</p>
+<p><b>Why \(\pi_{od1} = 0\) is realistic.</b> A car in the reserve may drive empty to a depot, and that drive is taken from the reserve: it arrives at level 1. This is feasible: a car enters the reserve by crossing 25 kWh with a trip of less than 4 kWh, so it holds at least \(25 - 4 = 21\) kWh, enough for any drive to a depot (at most 4 kWh). The small energy used is not recharged in the model, a negligible underestimate to state.</p>
+
+<h3>Proof: no car is created or lost <span class="tag">why constraint 6 is needed</span></h3>
+<div class="card">
+<p><b>Lemma (conservation on a trip arc).</b> Fix an arc \(d' \to o\) leaving in slot \(t\), with \(\beta = 0\). Write \(x_b = x_{d'o,t,b}\) for the cars leaving at level \(b \in \{1,\dots,L\}\) and \(\pi_b = \pi_{d'ob} \in [0,1)\) for their crossing probability. Set \(x_{L+1} = 0\) (no level above full). The arrivals at level \(b\) are
+$$A_b = \underbrace{(1-\pi_b)\,x_b}_{\text{left at } b,\ \text{did not cross}} + \underbrace{\pi_{b+1}\,x_{b+1}}_{\text{left at } b+1,\ \text{crossed}}, \qquad b = 1,\dots,L.$$
+Then
+$$\sum_{b=1}^{L} A_b = \sum_{b=1}^{L} x_b - \pi_1\,x_1 .$$</p>
+
+<p><b>Proof.</b> Sum over arrival levels and split:
+$$\sum_{b=1}^{L} A_b = \sum_{b=1}^{L} x_b \;-\; \sum_{b=1}^{L} \pi_b\,x_b \;+\; \sum_{b=1}^{L} \pi_{b+1}\,x_{b+1}.$$
+Change the index in the last sum, \(b' = b+1\), so \(b = 1 \mapsto b' = 2\) and \(b = L \mapsto b' = L+1\):
+$$\sum_{b=1}^{L} \pi_{b+1}\,x_{b+1} = \sum_{b'=2}^{L+1} \pi_{b'}\,x_{b'} = \sum_{b'=2}^{L} \pi_{b'}\,x_{b'} + \underbrace{\pi_{L+1}\,x_{L+1}}_{=\,0 \text{ since } x_{L+1}=0} .$$
+The two middle sums cancel term by term for \(b = 2,\dots,L\) (telescoping), and only \(b = 1\) remains:
+$$\sum_{b=1}^{L} A_b = \sum_{b=1}^{L} x_b - \pi_1\,x_1 - \sum_{b=2}^{L}\pi_b x_b + \sum_{b=2}^{L}\pi_b x_b = \sum_{b=1}^{L} x_b - \pi_1\,x_1. \qquad \blacksquare$$</p>
+
+<p><b>Reading the edge terms.</b> The top edge loses nothing, since no car starts above full (\(x_{L+1} = 0\)). The bottom edge loses \(\pi_1\,x_1\): cars leaving from level 1 that cross its lower threshold would land at level 0, which does not exist, so they would <b>vanish</b> from the model.</p>
+
+<p><b>Corollary.</b> With the definition \(\pi_{od1} = 0\) (constraint 6), every trip arc conserves cars exactly: \(\sum_b A_b = \sum_b x_b\).</p>
+<p><i>Proof.</i> \(\pi_1 = 0\), so \(\pi_1 x_1 = 0\) whatever the value of \(x_1\). \(\blacksquare\)</p>
+<p>Constraints (6a) and (6b) are then about <b>realism</b> (no riders from the reserve, only a drive to a depot), not about conservation, which already holds through \(\pi_{od1} = 0\).</p>
+
+<p><b>The other arcs.</b> Waiting keeps the level: \(w_{otb}\) leaves at \(b\) and arrives at \(b\). Charging moves \(b \to b+1\), and \(c_{ktL} = 0\) guarantees \(b+1 \le L\). That is the same top-edge argument: no car is sent to level \(L+1\). So every arc of the network delivers all the cars it carries.</p>
+
+<p><b>Proposition (fleet size is constant).</b> Let \(F_t\) be the number of cars at the start of slot \(t\): cars standing in a zone, \(\sum_{o,b} n_{otb}\), plus cars on a trip in progress. Then \(F_t = F_1\) for every \(t\), and constraint 7 makes it \(\le N\).</p>
+<p><i>Proof.</i> By constraint 1, every car standing at \(t\) leaves on exactly one arc (serve, reposition, wait, charge). By the corollary and the remark above, every arc delivers all its cars, at slot \(t+1\) or later. By constraint 2, every delivered car is counted in exactly one \(n_{o,t',b}\) when it arrives. Cars in transit are counted in \(F\) until they arrive. So no car enters or leaves the system between \(t\) and \(t+1\). \(\blacksquare\)</p>
+</div>
+
+<h3>Are the numbers of cars integers?</h3>
+<div class="warn">
+<p><b>The total, yes. The split across states, no.</b> What is proven above is that the <b>total number of cars</b> is conserved exactly, so it stays equal to the fleet size \(N\), an integer. The <b>number of cars in a given state</b> \(n_{otb}\) is generally <b>not</b> an integer, for two reasons:</p>
+<p>1. <b>The LP itself.</b> \(s, r, c, w\) are continuous, so an LP can return \(s = 3.7\) cars even without \(\pi\). This is the fluid approximation: \(n_{otb}\) is read as an expected number of cars, not a count.</p>
+<p>2. <b>The split.</b> Out of 6 cars, \(\pi = 0.032\) sends 0.19 car to the level below and 5.81 to the same level. In reality the number that crosses is random: \(\mathrm{Binomial}(6,\ 0.032)\), mean 0.19, standard deviation \(\sqrt{6 \times 0.032 \times 0.968} \approx 0.43\). The model keeps the mean.</p>
+<p><b>Why it is acceptable.</b> Errors are large on one arc but average out over the fleet. In one slot with about 2,000 trips and an average \(\pi \approx 0.03\), about 60 cars drop a level, with a standard deviation of about \(\sqrt{2000 \times 0.03 \times 0.97} \approx 7.6\). Over the day the relative error shrinks further. Making \(s, r, c, w\) integer (a MIP) would not fix the split. Exact integers would require following each car's battery in kWh, i.e. the per-car model with hundreds of thousands of binaries.</p>
+<p><b>How we check it.</b> The simulator, needed anyway for the benchmark, runs the LP plan with <b>integer cars</b> and <b>exact batteries in kWh</b> on real trips. The gap between the LP profit and the simulated profit measures the cost of the approximation, and it goes in the report.</p>
+</div>
+
+<h3><span class="cnum">7</span>Fleet: \(N\) cars in total</h3>
+$$\sum_{o,b} n_{o,1,b} \;+\; \underbrace{\sum_{o,d,b}\ \sum_{t' = T - \tau_{od} + 2}^{T} x_{od t' b}}_{\text{cars still driving at midnight}} \;\le\; N$$
+<p>We count the fleet once, at the start of slot 1: cars standing in a zone plus cars on a trip that started before midnight and ends after. Constraints 1 and 2 conserve cars, so the count is then the same at every slot.</p>
+
+<h3><span class="cnum">8</span>Cyclic day and signs</h3>
+$$t - \tau \text{ and } t+1 \text{ are taken modulo } T, \qquad s, r, c, w \ge 0$$
+<p>The end-of-day state must equal the start-of-day state, so the plan can repeat every day. This also forces the fleet to recharge all the energy it used, which is what makes the electricity cost honest.</p>
+
+<!-- 7 -->
+<h2 id="full">7. The full model on one screen</h2>
+<div class="card">
+$$
+\begin{aligned}
+\max_{s,r,c,w \,\ge 0}\quad & \sum_{o,d,t,b} (f_{odt} - c_{\text{km}}\ell_{od})\, s_{odtb} - \sum_{o,d,t,b} c_{\text{km}}\ell_{od}\, r_{odtb} - \sum_t p_t\, \frac{q\Delta t}{\eta}\sum_{k,b} c_{ktb} \\[4pt]
+\text{s.t.}\quad
+& n_{otb} = \textstyle\sum_d (s_{odtb} + r_{odtb}) + w_{otb} + \sum_{k: z_k=o} c_{ktb} && \forall o,t,b \quad (1)\\
+& n_{otb} = w_{o,t-1,b} + \textstyle\sum_{k: z_k=o} c_{k,t-1,b-1} + \sum_{d'} \big[(1-\pi_{d'ob})\,x_{d'o,t-\tau_{d'o},b} + \pi_{d'o,b+1}\,x_{d'o,t-\tau_{d'o},b+1}\big] && \forall o,t,b \quad (2)\\
+& \textstyle\sum_b s_{odtb} \le D_{odt} && \forall o,d,t \quad (3)\\
+& \textstyle\sum_b c_{ktb} \le M_k && \forall k,t \quad (4)\\
+& q\textstyle\sum_b c_{ktb} \le P_k && \forall k,t \quad (5)\\
+& s_{odt1} = 0\ \ \forall o,d,t;\quad r_{odt1} = 0\ \ \forall o,t,\ d \notin Z_D;\quad c_{ktL}=0\ \ \forall k,t && (6)\\
+& \textstyle\sum_{o,b} n_{o1b} + \sum_{o,d,b}\sum_{t'=T-\tau_{od}+2}^{T} x_{odt'b} \le N && (7)
+\end{aligned}
+$$
+</div>
+<p><b>Size</b> with 25 zones, 48 slots, 5 levels: about \(25^2 \times 48 \times 5 \approx 150{,}000\) variables each for \(s\) and \(r\), fewer after removing the infeasible ones (constraint 6). Gurobi solves an LP of this size in seconds to a minute.</p>
+
+<!-- 8 -->
+<h2 id="out">8. What comes out</h2>
+<div class="tw"><table>
+<tr><th>Output</th><th>How</th><th>What it tells the operator</th></tr>
+<tr><td>Daily plan</td><td>Values of \(s, r, c, w\) by slot</td><td>When and where cars charge (expected: afternoon lull and night, almost none at the 6pm peak)</td></tr>
+<tr><td>Profit, trips served, trips lost</td><td>Objective value, \(\sum s\), \(\sum u\)</td><td>Headline: "+Z% profit vs the rule-based operator"</td></tr>
+<tr><td>Value of one more charger at depot \(k\)</td><td>\(\sum_t \mu_{kt}\), where \(\mu_{kt}\) = <abbr title="Dual price (shadow price): how much the optimal objective improves if the right-hand side of a constraint increases by one unit.">dual price</abbr> of constraint (4)</td><td>$/day an extra plug would earn</td></tr>
+<tr><td>Value of one more kW at depot \(k\)</td><td>\(\sum_t \nu_{kt}\), dual of constraint (5)</td><td>$/day per kW of grid upgrade</td></tr>
+<tr><td>Value of one more car</td><td>Dual \(\lambda\) of constraint (7)</td><td>$/day an extra car would earn</td></tr>
+</table></div>
+<div class="ok">Comparing these three values with what a car, a charger or a kW costs per day answers the bottleneck question: <b>what should the operator buy next?</b> Duals are only valid for small changes, so check them by re-solving with \(M_k + 5\), \(P_k + 500\), \(N + 20\).</div>
+
+<p><b>Benchmark (not an LP).</b> A simulation on the same day: a car goes to the nearest depot when its battery falls below 20%, and each request gets the nearest idle car. Same profit formula, so the two numbers are directly comparable.</p>
+
+<!-- 9 -->
+<h2 id="data">9. Where each parameter comes from</h2>
+<p>Main file: <b>NYC TLC High Volume FHV trip records</b> (Uber, Lyft), one Parquet file per month, about 20M rows. Columns checked against the official <a href="https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_hvfhs.pdf">data dictionary (March 2025)</a>.</p>
+<div class="tw"><table>
+<tr><th>Parameter</th><th>Source</th><th>Column(s)</th><th>How to compute</th></tr>
+<tr><td>\(Z\) zones</td><td><code>taxi_zone_lookup.csv</code> + taxi zone shapefile (<a href="https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page">TLC page</a>)</td><td><code>LocationID</code>, <code>Borough</code>, <code>Zone</code></td><td>Keep <code>Borough = Manhattan</code>, group neighbouring zones (shapefile) into 20-30 zones</td></tr>
+<tr><td>\(D_{odt}\)</td><td>HVFHV</td><td><code>request_datetime</code>, <code>PULocationID</code>, <code>DOLocationID</code></td><td>Keep trips with both ends in Manhattan, map to grouped zones, count per (\(o,d\), 30-min slot of the request), average over the chosen weekdays, multiply by \(\alpha\)</td></tr>
+<tr><td>\(f_{odt}\)</td><td>HVFHV</td><td><code>base_passenger_fare</code> (before tolls, tips, taxes, fees)</td><td>Mean per (\(o,d\), slot). Sparse cells: mean per (\(o,d\)) × hour-of-day multiplier. A robotaxi keeps the fare with no <code>driver_pay</code> to pay</td></tr>
+<tr><td>\(\tau_{od}\)</td><td>HVFHV</td><td><code>trip_time</code> (seconds)</td><td>Median per (\(o,d\)), or per (\(o,d\), hour) to capture traffic, divided by 1800 and rounded up</td></tr>
+<tr><td>\(\ell_{od}\)</td><td>HVFHV</td><td><code>trip_miles</code></td><td>Median per (\(o,d\)) × 1.609. Missing pairs: distance between zone centroids (shapefile) × detour factor</td></tr>
+<tr><td>\(p_t\)</td><td>NYISO day-ahead zonal price (<abbr title="Locational Based Marginal Price: the wholesale electricity price at a location, in $/MWh, set every hour.">LBMP</abbr>), zone <code>N.Y.C.</code>. Annual CSV on the <a href="https://www.eia.gov/electricity/wholesalemarkets/data.php?rto=nyiso">EIA wholesale page</a> or the <a href="https://www.nyiso.com/energy-market-operational-data">NYISO site</a></td><td>hourly $/MWh</td><td>Average by hour over the same days, divide by 1000, add a constant delivery charge (Con Edison tariff, assumption)</td></tr>
+<tr><td>\(e\), battery size</td><td>EPA ratings on <a href="https://www.fueleconomy.gov">fueleconomy.gov</a> (Waymo uses the Jaguar I-PACE)</td><td>kWh/100 mi</td><td>Divide by 160.9 for kWh/km</td></tr>
+<tr><td>\(q, M_k, P_k\)</td><td>Calibrated on Waymo's San Francisco depot (press: about 38 chargers, about 2.4 MW, unofficial); NREL/DOE for charger power</td><td>-</td><td>Base case ~40 chargers per depot, then vary</td></tr>
+<tr><td>Depot zones \(z_k\)</td><td>NYC MapPLUTO (<a href="https://www.nyc.gov/site/planning/data-maps/open-data/dwn-pluto-mappluto.page">link</a>)</td><td>land use, lot area</td><td>3-4 large industrial / parking lots on the edges of Manhattan</td></tr>
+<tr><td>\(N, \alpha, b_{\min}, \eta, c_{\text{km}}\)</td><td>Assumptions</td><td>-</td><td>State them openly, vary in the sensitivity analysis</td></tr>
+</table></div>
+
+<!-- 10 -->
+<h2 id="caveats">10. Caveats</h2>
+<div class="warn">
+<p><b>Observed demand is served demand.</b> TLC only records trips that happened, with today's Uber/Lyft supply. Riders who gave up are invisible, so \(D\) is a lower bound.</p>
+<p><b>Fares are taken as given.</b> Observed fares include surge, which depends on how many Uber/Lyft drivers were around. We treat them as fixed prices (pricing as a decision is an extension).</p>
+<p><b>\(N\) and \(\alpha\) decide everything.</b> If cars far outnumber riders, charging never binds and optimization looks useless. Calibrate them so the fleet is tight at peak (Waymo: about 25 trips per car per day).</p>
+<p><b>Wholesale vs retail electricity.</b> The NYISO price captures the variation by hour. The real bill also has delivery and demand charges (billed on peak kW), which can be added later.</p>
+<p><b>Fluid approximation and uniform state of charge.</b> Fractional cars, and the assumption that the charge is uniform within each battery level (constraint 2), make fleet energy exact in expectation but not car by car. Fine for planning, to say explicitly.</p>
+</div>
+
+<!-- glossary -->
+<h2 id="gloss">Glossary</h2>
+<div class="tw"><table>
+<tr><td><b>LP</b></td><td>Linear program: linear objective and constraints, continuous variables. Solves fast and gives dual prices.</td></tr>
+<tr><td><b>Network flow</b></td><td>Units move along arcs of a graph. At every node, inflow = outflow (constraints 1 and 2).</td></tr>
+<tr><td><b>Time-expanded network</b></td><td>Copy the map once per time slot (and here once per battery level), so moving through time becomes moving along an arc.</td></tr>
+<tr><td><b>Fluid approximation</b></td><td>Count cars as continuous quantities instead of following each car. Standard for fleets of hundreds of vehicles.</td></tr>
+<tr><td><b>Stochastic rounding</b></td><td>Round a value up with probability equal to its fractional part, so the rounding is right on average (constraint 2: a car drops one level with probability \(\pi\)).</td></tr>
+<tr><td><b>Dual / shadow price</b></td><td>Gain in optimal profit per extra unit on the right-hand side of a constraint (one more charger, one more kW, one more car).</td></tr>
+<tr><td><b>Bertsimas-Sim</b></td><td>Robust optimization with a budget \(\Gamma\): protect against at most \(\Gamma\) uncertain values deviating at once. For Part 3.</td></tr>
+<tr><td><b>LBMP</b></td><td>NYISO's hourly wholesale electricity price at a location, in $/MWh.</td></tr>
+<tr><td><b>TLC taxi zones</b></td><td>The 263 official NYC zones used in every trip record. Manhattan has about 70.</td></tr>
+</table></div>
+
+<p class="ex" style="margin-top:30px">References for the formulation: Rossi, Iglesias, Alizadeh, Pavone (RSS 2018); Estandia et al. (IEEE TCNS 2021, arXiv 1905.00200); Paparella et al. (arXiv 2211.12363, Manhattan); Luke et al. (siting, demand charges); Miao et al. (arXiv 1603.06263, robust dispatch, NYC).</p>
+
+</main>
+</body>
+</html>

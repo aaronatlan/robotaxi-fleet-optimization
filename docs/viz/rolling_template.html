@@ -1,0 +1,383 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Robotaxi Day Replay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: headline numbers, then a synchronized replay (two maps + timelines), then where the gain comes from,
+   the operating prescriptions, and the method. One column on phones. */
+:root{
+  --bg:#f5f6f8; --surface:#ffffff; --fg:#1a1d24; --muted:#5c6370; --line:#dde1e7; --grid:#eceef2;
+  --rule:#eb6834; --roll:#2a78d6; --lost:#d93b3a; --zone:#e6e9ee; --car:#1a1d24; --depot:#1a1d24; --price:#52514e;
+  --font-display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif; --font-body:"Inter",ui-sans-serif,system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111419; --surface:#191d24; --fg:#e8ebf0; --muted:#9aa3b1; --line:#2b313b; --grid:#232831;
+  --rule:#d95926; --roll:#3987e5; --lost:#e66767; --zone:#262b34; --car:#e8ebf0; --depot:#e8ebf0; --price:#c3c2b7; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111419; --surface:#191d24; --fg:#e8ebf0; --muted:#9aa3b1; --line:#2b313b; --grid:#232831;
+  --rule:#d95926; --roll:#3987e5; --lost:#e66767; --zone:#262b34; --car:#e8ebf0; --depot:#e8ebf0; --price:#c3c2b7; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--font-body);margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 48px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1{font:700 1.85rem/1.15 var(--font-display);margin:0;letter-spacing:-.015em;text-wrap:balance}
+h2{font:700 1.3rem/1.2 var(--font-display);margin:0 0 4px;text-wrap:balance}
+h3{font:600 1rem/1.3 var(--font-display);margin:0 0 6px}
+p{margin:0}
+.lede{color:var(--muted);max-width:72ch;margin-top:8px}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:860px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.tile .v{font:700 1.75rem/1.1 var(--font-display);font-variant-numeric:tabular-nums}
+.tile .l{font-size:13px;color:var(--muted);margin-top:4px}
+.sec{display:flex;flex-direction:column;gap:14px}
+.sec>.intro{color:var(--muted);max-width:76ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;
+  background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line)}
+button,select{font:500 14px var(--font-body);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--roll);outline-offset:2px}
+#play{min-width:84px}
+.clock{font:700 1.4rem/1 var(--font-display);font-variant-numeric:tabular-nums;min-width:4.2ch}
+input[type=range]{flex:1 1 220px;accent-color:var(--roll)}
+.maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:760px){.maps{grid-template-columns:minmax(0,1fr)}}
+.maphead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px}
+.tag{display:inline-flex;align-items:center;gap:7px;font:600 15px var(--font-display)}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block}
+.map svg{width:100%;height:auto;max-height:70vh;display:block}
+.map path.z{stroke:var(--surface);stroke-width:.8}
+.map .car{fill:var(--car);fill-opacity:.82;stroke:var(--surface);stroke-width:2}
+.map .flow{fill:none;stroke-linecap:round;opacity:.85}
+.map .dep rect{fill:var(--surface);stroke:var(--depot);stroke-width:2.5}
+.map .dep text{font:700 17px var(--font-body);fill:var(--fg);text-anchor:middle;dominant-baseline:central}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.strip div{font-size:12px;color:var(--muted)}
+.strip b{display:block;font:700 1.05rem/1.2 var(--font-display);color:var(--fg);font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:13px;color:var(--muted);align-items:center}
+.legend .sw{display:inline-block;width:28px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:6px}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.charts{grid-template-columns:minmax(0,1fr)}}
+.chart svg{width:100%;height:auto;display:block;overflow:visible}
+.chart .ax text,.chart text.ax{font:11px var(--font-body);fill:var(--muted)}
+.chart .gl{stroke:var(--grid);stroke-width:1}
+.chart .base{stroke:var(--line);stroke-width:1}
+.chart .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart .cur{stroke:var(--fg);stroke-width:1;stroke-dasharray:3 3;opacity:.6}
+.chart .hl{stroke:var(--muted);stroke-width:1}
+.chart .bar{rx:3}
+.key{display:flex;gap:14px;font-size:12.5px;color:var(--muted);margin:2px 0 6px;flex-wrap:wrap}
+.key i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;
+  box-shadow:0 4px 18px rgba(0,0,0,.12);z-index:20;min-width:150px}
+.tip b{font-variant-numeric:tabular-nums}
+.tip .row{display:flex;justify-content:space-between;gap:14px}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{color:var(--muted);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pos{color:var(--roll);font-weight:600}
+.neg{color:var(--lost);font-weight:600}
+.presc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+@media (max-width:860px){.presc{grid-template-columns:minmax(0,1fr)}}
+.presc .card h3{display:flex;gap:8px;align-items:baseline}
+.presc .num{font:700 .9rem var(--font-display);color:var(--roll)}
+.presc ul{margin:6px 0 0;padding-left:18px}
+.presc li{margin:3px 0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+ul.plain{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:14px}
+ul.plain li{margin:3px 0}
+ul.plain b{color:var(--fg);font-weight:600}
+.bridge .row{display:grid;grid-template-columns:150px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:13.5px;margin:6px 0}
+.bridge .track{position:relative;height:16px}
+.bridge .seg{position:absolute;top:0;height:16px;border-radius:3px}
+.bridge .val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+@media (max-width:520px){.bridge .row{grid-template-columns:110px minmax(0,1fr) 78px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+<header>
+<h1>Rolling horizon vs. today's charging rule</h1>
+<p class="lede" id="lede"></p>
+</header>
+
+<div class="tiles" id="tiles"></div>
+
+<section class="sec" id="replay">
+<div><h2>Replay one simulated day</h2>
+<p class="intro">The same riders appear on both maps, minute by minute (simulated day, seed <span id="seedno"></span>). Left: the rule operators use today. Right: our model, which re-plans every 10 minutes from the real state of the fleet. Press play or drag the time bar.</p></div>
+<div class="controls">
+  <button id="play" type="button" aria-label="Play or pause the replay">▶ Play</button>
+  <span class="clock" id="clock">00:00</span>
+  <input id="slider" type="range" min="0" max="143" value="0" aria-label="Time of day">
+  <label class="small muted" for="speed">Speed</label>
+  <select id="speed"><option value="600">slow</option><option value="300" selected>normal</option><option value="120">fast</option></select>
+</div>
+<div class="maps">
+  <div class="card map"><div class="maphead"><span class="tag"><span class="dot" style="background:var(--rule)"></span>Today's rule</span><span class="small muted" id="hint-rule"></span></div>
+    <svg id="map-rule" role="img" aria-label="Manhattan map for the rule"></svg><div class="strip" id="strip-rule"></div></div>
+  <div class="card map"><div class="maphead"><span class="tag"><span class="dot" style="background:var(--roll)"></span>Rolling horizon</span><span class="small muted" id="hint-roll"></span></div>
+    <svg id="map-roll" role="img" aria-label="Manhattan map for the rolling horizon"></svg><div class="strip" id="strip-roll"></div></div>
+</div>
+<div class="legend">
+  <span><span class="sw" style="background:linear-gradient(90deg,var(--zone),var(--lost))"></span>riders lost in this 10 min (none → many)</span>
+  <span><svg width="22" height="14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="var(--car)" fill-opacity=".82"/></svg>free cars waiting (bigger = more)</span>
+  <span><svg width="30" height="10" aria-hidden="true"><line x1="2" y1="5" x2="28" y2="5" stroke="var(--roll)" stroke-width="3" stroke-linecap="round"/></svg>empty trip (repositioning or to a depot)</span>
+  <span><svg width="20" height="16" aria-hidden="true"><rect x="2" y="2" width="16" height="12" rx="2" fill="var(--surface)" stroke="var(--depot)" stroke-width="2"/></svg>depot: cars charging</span>
+</div>
+<div class="charts">
+  <div class="card chart"><h3>Riders lost, per 10 minutes</h3><div class="key"><span><i style="background:var(--rule)"></i>Today's rule</span><span><i style="background:var(--roll)"></i>Rolling horizon</span></div><div id="c-lost"></div></div>
+  <div class="card chart"><h3>Cars charging</h3><div class="key"><span><i style="background:var(--rule)"></i>Today's rule</span><span><i style="background:var(--roll)"></i>Rolling horizon</span></div><div id="c-chg"></div></div>
+  <div class="card chart"><h3>Electricity price (NYISO, N.Y.C. zone, plus delivery)</h3><div id="c-price"></div></div>
+  <div class="card chart"><h3>Cars driving empty (repositioning or to a depot)</h3><div class="key"><span><i style="background:var(--rule)"></i>Today's rule</span><span><i style="background:var(--roll)"></i>Rolling horizon</span></div><div id="c-repo"></div></div>
+</div>
+</section>
+
+<section class="sec">
+<div><h2>Where the gain comes from</h2>
+<p class="intro">Averages over <span id="nseeds"></span> simulated days with different riders. Both policies use the same cars, the same dispatch (nearest free car, at most 10 minutes away) and the same costs. Only charging and repositioning differ.</p></div>
+<div class="two">
+  <div class="card bridge"><h3>Daily margin: rule → rolling horizon</h3><p class="small muted" style="margin-bottom:6px">Change in each part of the margin, $ per day.</p><div id="bridge"></div></div>
+  <div class="card chart"><h3>Riders lost per hour</h3><div class="key"><span><i style="background:var(--rule)"></i>Today's rule</span><span><i style="background:var(--roll)"></i>Rolling horizon</span></div><div id="c-hour"></div></div>
+</div>
+<div class="card"><h3>All numbers</h3><div class="tbl"><table id="t-kpi"></table></div>
+<p class="small muted" style="margin-top:8px">The full-day LP is an upper bound: it splits cars into fractions and knows each slot's demand in advance. The rolling horizon uses whole cars and only a forecast (the average demand), so it is what the model would really earn.</p></div>
+</section>
+
+<section class="sec">
+<div><h2>Prescriptions</h2><p class="intro">What the rolling horizon actually does, written as operating rules a fleet manager can apply. Computed from the simulated day above.</p></div>
+<div class="presc" id="presc"></div>
+</section>
+
+<section class="sec">
+<div><h2>How it works and what to keep in mind</h2></div>
+<div class="two">
+<div class="card"><h3>The loop, every 10 minutes</h3><ul class="plain" id="method"></ul></div>
+<div class="card"><h3>Limits</h3><ul class="plain">
+<li><b>Cars run 24 hours a day</b>: no cleaning, maintenance or shift breaks, so trips per car (~42) are higher than Waymo's (~25).</li>
+<li><b>Margin, not profit</b>: fares minus wear and electricity. Vehicles, depots, insurance and remote supervision are not counted.</li>
+<li><b>Same travel time at every hour</b> (median over the day): rush-hour slowdowns are missing, which understates how hard the peak is.</li>
+<li><b>The forecast is the true average</b>; real days vary more (weather, events), which slightly favours the rolling horizon.</li>
+<li><b>Demand is fixed</b> at 5% of Uber and Lyft trips inside Manhattan; riders do not react to waiting times.</li>
+</ul></div>
+</div>
+<div class="card"><h3>Each simulated day</h3><div class="tbl"><table id="t-seeds"></table></div></div>
+<p class="small muted">Data: NYC TLC High-Volume FHV trips (weekdays of September 2025), NYISO day-ahead prices. Code: <code>src/rolling.jl</code>, <code>scripts/run_rolling.jl</code>, <code>scripts/export_rolling_viz.jl</code> (15.C57 Optimization Methods term project).</p>
+</section>
+</div>
+<div class="tip" id="tip" hidden></div>
+
+<script>
+const D = __DATA__;
+const M = D.meta, T = M.T, SM = M.slot_min;
+const Z = D.zones, zIdx = {}; Z.forEach((z, i) => zIdx[z.id] = i);
+const P = {rule: D.rule, roll: D.roll};
+const fmt0 = x => Math.round(x).toLocaleString('en-US');
+const money = x => (x < 0 ? '−$' : '$') + fmt0(Math.abs(x));
+const pct = x => (100 * x).toFixed(1) + '%';
+const hhmm = t => { const m = t * SM; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const sum = a => a.reduce((s, x) => s + x, 0);
+const mean = a => sum(a) / a.length;
+const sd = a => { const m = mean(a); return Math.sqrt(sum(a.map(x => (x - m) ** 2)) / Math.max(a.length - 1, 1)); };
+const tip = document.getElementById('tip');
+function showTip(e, html){ tip.innerHTML = html; tip.hidden = false;
+  const x = Math.min(e.clientX + 14, window.innerWidth - tip.offsetWidth - 8), y = Math.min(e.clientY + 14, window.innerHeight - tip.offsetHeight - 8);
+  tip.style.left = x + 'px'; tip.style.top = y + 'px'; }
+function hideTip(){ tip.hidden = true; }
+const NS = 'http://www.w3.org/2000/svg';
+const el = (n, a = {}, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+
+// ---------- headline numbers (averages over seeds)
+const S = D.seeds;
+const rP = S.map(s => s.rule.profit), oP = S.map(s => s.roll.profit);
+const gains = S.map(s => s.roll.profit / s.rule.profit - 1);
+const rSh = mean(S.map(s => s.rule.served / s.rule.demand)), oSh = mean(S.map(s => s.roll.served / s.roll.demand));
+const recovered = (mean(oP) - mean(rP)) / (D.lp.profit - mean(rP));
+document.getElementById('seedno').textContent = M.seed;
+document.getElementById('nseeds').textContent = S.length;
+document.getElementById('lede').textContent =
+  `${M.N} electric robotaxis serve 5% of Uber and Lyft trips inside Manhattan (29 demand-sized zones, 10-minute slots, ${M.depots.length} depots). ` +
+  `We compare the rule used today (nearest car, charge below 20%, never reposition) with our rolling-horizon model, in a minute-by-minute simulation with whole cars and real pickup trips.`;
+const tiles = [
+  ['+' + (100 * mean(gains)).toFixed(1) + '%', `daily margin vs. the rule (${money(mean(oP) - mean(rP))} per day)`],
+  [pct(oSh), `riders served, vs. ${pct(rSh)} with the rule`],
+  [Math.round(100 * recovered) + '%', 'of the full LP\'s promised gain is kept with whole cars and no foresight'],
+  [`${gains.filter(g => g > 0).length} / ${gains.length}`, `simulated days won (gain from ${(100 * Math.min(...gains)).toFixed(1)}% to ${(100 * Math.max(...gains)).toFixed(1)}%)`]
+];
+document.getElementById('tiles').innerHTML = tiles.map(([v, l]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+
+// ---------- maps
+const W = M.W, H = M.Hh;
+const lostZ = k => P[k].z.dem.map((row, t) => row.map((d, i) => d - P[k].z.srv[t][i]));
+const LOST = {rule: lostZ('rule'), roll: lostZ('roll')};
+const allLost = [...LOST.rule.flat(), ...LOST.roll.flat()].filter(x => x > 0).sort((a, b) => a - b);
+const lostCap = Math.max(3, allLost[Math.floor(.97 * allLost.length)] || 3);
+const maxIdle = Math.max(...P.rule.z.idle.flat(), ...P.roll.z.idle.flat());
+const depotZ = new Set(M.depots.map(d => d.zone));
+const maps = {};
+for (const k of ['rule', 'roll']) {
+  const svg = document.getElementById('map-' + k);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const defs = el('defs', {}, svg);
+  const mk = el('marker', {id: 'ah-' + k, viewBox: '0 0 10 10', refX: 8, refY: 5, markerWidth: 4, markerHeight: 4, orient: 'auto-start-reverse'}, defs);
+  el('path', {d: 'M0,0 L10,5 L0,10 z', fill: `var(--${k})`}, mk);
+  const gz = el('g', {}, svg), gf = el('g', {}, svg), gc = el('g', {}, svg), gd = el('g', {}, svg);
+  const zp = [];
+  D.paths.forEach(p => { const e = el('path', {d: p.d, class: 'z'}, gz); e.dataset.g = p.g; zp.push(e); });
+  const cars = Z.map(z => { const c = el('circle', {cx: z.x, cy: z.y, r: 0, class: 'car'}, gc); return c; });
+  const deps = M.depots.map(dp => { const z = Z[zIdx[dp.zone]]; const g = el('g', {class: 'dep', transform: `translate(${z.x + 30},${z.y - 22})`}, gd);
+    el('rect', {x: -16, y: -12, width: 32, height: 24, rx: 4}, g); const tx = el('text', {x: 0, y: 1}, g); return tx; });
+  maps[k] = {svg, zp, cars, deps, gf};
+  svg.addEventListener('mousemove', e => { const p = e.target.closest('path.z'); if (!p) { hideTip(); return; }
+    const i = zIdx[+p.dataset.g], t = cur, z = Z[i];
+    showTip(e, `<b>${z.name}</b><div class="muted small">${hhmm(t)}–${hhmm(t + 1)}, ${k === 'rule' ? "today's rule" : 'rolling horizon'}</div>
+      <div class="row"><span>riders</span><b>${P[k].z.dem[t][i]}</b></div><div class="row"><span>served</span><b>${P[k].z.srv[t][i]}</b></div>
+      <div class="row"><span>lost</span><b>${LOST[k][t][i]}</b></div><div class="row"><span>free cars</span><b>${P[k].z.idle[t][i]}</b></div>`); });
+  svg.addEventListener('mouseleave', hideTip);
+}
+function drawMaps(t) {
+  for (const k of ['rule', 'roll']) {
+    const m = maps[k], zd = P[k].z;
+    m.zp.forEach(p => { const i = zIdx[+p.dataset.g], l = LOST[k][t][i];
+      const s = l <= 0 ? 0 : Math.min(1, l / lostCap); p.style.fill = `color-mix(in oklab, var(--lost) ${Math.round(8 + 80 * s) * (l > 0)}%, var(--zone))`; });
+    m.cars.forEach((c, i) => c.setAttribute('r', zd.idle[t][i] > 0 ? 6 + 26 * Math.sqrt(zd.idle[t][i] / maxIdle) : 0));
+    m.gf.replaceChildren();
+    for (const [o, d, n] of zd.flows[t]) { const a = Z[zIdx[o]], b = Z[zIdx[d]];
+      const mx = (a.x + b.x) / 2 + (b.y - a.y) * .15, my = (a.y + b.y) / 2 - (b.x - a.x) * .15;
+      el('path', {d: `M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`, class: 'flow', stroke: `var(--${k})`, 'stroke-width': 3 + 3 * Math.sqrt(n), 'marker-end': `url(#ah-${k})`}, m.gf); }
+    m.deps.forEach((tx, j) => tx.textContent = Math.round(zd.chg[t][j] + zd.que[t][j]));
+    const s = P[k].s;
+    document.getElementById('strip-' + k).innerHTML =
+      `<div><b>${s.served[t]} / ${s.demand[t]}</b>riders served</div><div><b>${Math.round(s.charging[t])}${s.queue[t] >= .5 ? ' +' + Math.round(s.queue[t]) : ''}</b>charging${s.queue[t] >= .5 ? ' + queue' : ''}</div>` +
+      `<div><b>${Math.round(s.repo[t])}</b>driving empty</div><div><b>${Math.round(s.waiting[t])}</b>free cars</div>`;
+  }
+  document.getElementById('clock').textContent = hhmm(t);
+}
+
+// ---------- line charts with crosshair + playhead
+const charts = [];
+function lineChart(id, series, {yfmt = fmt0, unit = ''} = {}) {
+  const host = document.getElementById(id), w = 520, h = 190, L = 44, R = 10, Tp = 8, B = 24;
+  const svg = el('svg', {viewBox: `0 0 ${w} ${h}`, role: 'img'}, host);
+  const ymax = Math.max(...series.flatMap(s => s.v)) * 1.08 || 1, ymin = Math.min(0, ...series.flatMap(s => s.v));
+  const x = t => L + t / (T - 1) * (w - L - R), y = v => Tp + (1 - (v - ymin) / (ymax - ymin)) * (h - Tp - B);
+  const nice = ymax > 10 ? Math.pow(10, Math.floor(Math.log10(ymax))) : (ymax > 1 ? 1 : .05);
+  let step = nice; while (ymax / step > 5) step *= 2; while (ymax / step < 2.5) step /= 2;
+  const ax = el('g', {class: 'ax'}, svg);
+  for (let v = 0; v <= ymax; v += step) { el('line', {x1: L, x2: w - R, y1: y(v), y2: y(v), class: v === 0 ? 'base' : 'gl'}, svg);
+    el('text', {x: L - 6, y: y(v), 'text-anchor': 'end', 'dominant-baseline': 'middle'}, ax).textContent = yfmt(v); }
+  for (let hr = 0; hr <= 24; hr += 6) { const t = hr * 60 / SM; el('text', {x: x(Math.min(t, T - 1)), y: h - 6, 'text-anchor': hr === 0 ? 'start' : hr === 24 ? 'end' : 'middle'}, ax).textContent = String(hr % 24).padStart(2, '0') + ':00'; }
+  for (const s of series) el('path', {d: s.v.map((v, t) => (t ? 'L' : 'M') + x(t).toFixed(1) + ',' + y(v).toFixed(1)).join(''), class: 'ln', stroke: s.c}, svg);
+  const curL = el('line', {y1: Tp, y2: h - B, class: 'cur'}, svg);
+  const hl = el('line', {y1: Tp, y2: h - B, class: 'hl', visibility: 'hidden'}, svg);
+  const hit = el('rect', {x: L, y: Tp, width: w - L - R, height: h - Tp - B, fill: 'transparent'}, svg);
+  hit.addEventListener('mousemove', e => { const r = svg.getBoundingClientRect(); const px = (e.clientX - r.left) / r.width * w;
+    const t = Math.max(0, Math.min(T - 1, Math.round((px - L) / (w - L - R) * (T - 1)))); hl.setAttribute('x1', x(t)); hl.setAttribute('x2', x(t)); hl.setAttribute('visibility', 'visible');
+    showTip(e, `<b>${hhmm(t)}–${hhmm(t + 1)}</b>` + series.map(s => `<div class="row"><span><i style="display:inline-block;width:10px;height:3px;background:${s.c};vertical-align:middle;margin-right:5px"></i>${s.n}</span><b>${yfmt(s.v[t])}${unit}</b></div>`).join('')); });
+  hit.addEventListener('mouseleave', () => { hl.setAttribute('visibility', 'hidden'); hideTip(); });
+  hit.addEventListener('click', e => { const r = svg.getBoundingClientRect(); const px = (e.clientX - r.left) / r.width * w; setT(Math.max(0, Math.min(T - 1, Math.round((px - L) / (w - L - R) * (T - 1))))); });
+  charts.push(t => { curL.setAttribute('x1', x(t)); curL.setAttribute('x2', x(t)); });
+}
+const lostS = k => P[k].s.demand.map((d, t) => d - P[k].s.served[t]);
+lineChart('c-lost', [{n: "Today's rule", c: 'var(--rule)', v: lostS('rule')}, {n: 'Rolling horizon', c: 'var(--roll)', v: lostS('roll')}]);
+lineChart('c-chg', [{n: "Today's rule", c: 'var(--rule)', v: P.rule.s.charging.map((c, t) => c + P.rule.s.queue[t])}, {n: 'Rolling horizon', c: 'var(--roll)', v: P.roll.s.charging}]);
+lineChart('c-price', [{n: 'Price', c: 'var(--price)', v: D.price.map(p => 100 * p)}], {yfmt: v => v.toFixed(0), unit: ' ¢/kWh'});
+lineChart('c-repo', [{n: "Today's rule", c: 'var(--rule)', v: P.rule.s.repo}, {n: 'Rolling horizon', c: 'var(--roll)', v: P.roll.s.repo}]);
+
+// ---------- replay control
+let cur = 0, timer = null;
+const slider = document.getElementById('slider'), playB = document.getElementById('play'), speedS = document.getElementById('speed');
+function setT(t) { cur = t; slider.value = t; drawMaps(t); charts.forEach(f => f(t)); }
+slider.addEventListener('input', () => setT(+slider.value));
+function stop() { clearInterval(timer); timer = null; playB.textContent = '▶ Play'; }
+function play() { stop(); playB.textContent = '❚❚ Pause'; timer = setInterval(() => { setT((cur + 1) % T); }, +speedS.value); }
+playB.addEventListener('click', () => timer ? stop() : play());
+speedS.addEventListener('change', () => { if (timer) play(); });
+setT(7 * 60 / SM + 3);   // open on the morning peak (07:30)
+
+// ---------- where the gain comes from
+const avg = (k, f) => mean(S.map(s => s[k][f]));
+const parts = [['Fares collected', avg('roll', 'revenue') - avg('rule', 'revenue')], ['Wear (km driven)', -(avg('roll', 'wear') - avg('rule', 'wear'))],
+               ['Electricity', -(avg('roll', 'electricity') - avg('rule', 'electricity'))]];
+const net = sum(parts.map(p => p[1]));
+const span = Math.max(...parts.map(p => Math.abs(p[1])), Math.abs(net));
+const seg = v => { const wpx = Math.abs(v) / span * 50; return v >= 0 ? `left:50%;width:${wpx}%` : `left:${50 - wpx}%;width:${wpx}%`; };
+document.getElementById('bridge').innerHTML = parts.concat([['Net margin', net]]).map(([n, v], i) =>
+  `<div class="row"${i === 3 ? ' style="border-top:1px solid var(--line);padding-top:8px;font-weight:600"' : ''}><span>${n}</span><div class="track"><div class="seg" style="${seg(v)};background:${v >= 0 ? 'var(--roll)' : 'var(--lost)'}"></div><div style="position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--line)"></div></div><span class="val ${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : '−'}$${fmt0(Math.abs(v))}</span></div>`).join('') +
+  `<p class="small muted" style="margin-top:10px">Almost all of the gain is extra fares from riders the rule loses. Electricity is about ${(100 * avg('roll', 'electricity') / avg('roll', 'revenue')).toFixed(1)}% of revenue, so smart charging pays by keeping cars on the road at the peak, not through the power bill.</p>`;
+
+// lost per hour, grouped bars
+(function () {
+  const host = document.getElementById('c-hour'), w = 520, h = 200, L = 40, R = 8, Tp = 8, B = 24;
+  const hr = k => Array.from({length: 24}, (_, hh) => sum(lostS(k).slice(hh * 60 / SM, (hh + 1) * 60 / SM)));
+  const a = hr('rule'), b = hr('roll'), ymax = Math.max(...a, ...b) * 1.1;
+  const svg = el('svg', {viewBox: `0 0 ${w} ${h}`, role: 'img'}, host);
+  const y = v => Tp + (1 - v / ymax) * (h - Tp - B), bw = (w - L - R) / 24;
+  let step = 50; while (ymax / step > 5) step *= 2;
+  const ax = el('g', {class: 'ax'}, svg);
+  for (let v = 0; v <= ymax; v += step) { el('line', {x1: L, x2: w - R, y1: y(v), y2: y(v), class: v ? 'gl' : 'base'}, svg); el('text', {x: L - 6, y: y(v), 'text-anchor': 'end', 'dominant-baseline': 'middle'}, ax).textContent = v; }
+  for (let hh = 0; hh < 24; hh++) {
+    const x0 = L + hh * bw, g = el('g', {}, svg);
+    el('rect', {x: x0 + bw * .1, y: y(a[hh]), width: bw * .38, height: Math.max(0, y(0) - y(a[hh])), fill: 'var(--rule)', class: 'bar'}, g);
+    el('rect', {x: x0 + bw * .52, y: y(b[hh]), width: bw * .38, height: Math.max(0, y(0) - y(b[hh])), fill: 'var(--roll)', class: 'bar'}, g);
+    const hit = el('rect', {x: x0, y: Tp, width: bw, height: h - Tp - B, fill: 'transparent'}, g);
+    hit.addEventListener('mousemove', e => showTip(e, `<b>${String(hh).padStart(2, '0')}:00–${String(hh + 1).padStart(2, '0')}:00</b><div class="row"><span>Today's rule</span><b>${a[hh]} lost</b></div><div class="row"><span>Rolling horizon</span><b>${b[hh]} lost</b></div>`));
+    hit.addEventListener('mouseleave', hideTip);
+    if (hh % 3 === 0) el('text', {x: x0 + bw / 2, y: h - 6, 'text-anchor': 'middle'}, ax).textContent = String(hh).padStart(2, '0');
+  }
+})();
+
+// KPI table
+const rowsK = [
+  ['Daily margin', v => money(v.profit)], ['Fares collected', v => money(v.revenue)], ['Wear', v => money(v.wear)], ['Electricity', v => money(v.electricity)],
+  ['Riders served', v => fmt0(v.served) + ' / ' + fmt0(v.demand)], ['Share served', v => pct(v.served / v.demand)], ['Trips per car', v => (v.served / M.N).toFixed(1)],
+  ['Empty km', v => v.empty_km != null ? fmt0(v.empty_km) : '—']];
+const avgP = k => ({profit: avg(k, 'profit'), revenue: avg(k, 'revenue'), wear: avg(k, 'wear'), electricity: avg(k, 'electricity'), served: avg(k, 'served'), demand: avg(k, 'demand'), empty_km: avg(k, 'empty_km')});
+const cols = [['Today\'s rule', avgP('rule')], ['Rolling horizon', avgP('roll')], ['Full-day LP (upper bound)', {...D.lp, empty_km: null}]];
+document.getElementById('t-kpi').innerHTML = `<thead><tr><th></th>${cols.map(c => `<th class="n">${c[0]}</th>`).join('')}</tr></thead><tbody>` +
+  rowsK.map(([n, f]) => `<tr><td>${n}</td>${cols.map(c => `<td class="n">${f(c[1])}</td>`).join('')}</tr>`).join('') +
+  `<tr><td>Margin spread across days (sd)</td><td class="n">±${money(sd(rP))}</td><td class="n">±${money(sd(oP))}</td><td class="n">—</td></tr></tbody>`;
+document.getElementById('t-seeds').innerHTML = `<thead><tr><th>Day (seed)</th><th class="n">Rule margin</th><th class="n">Rolling margin</th><th class="n">Gain</th><th class="n">Served (rule)</th><th class="n">Served (rolling)</th></tr></thead><tbody>` +
+  S.map(s => `<tr><td>${s.seed}</td><td class="n">${money(s.rule.profit)}</td><td class="n">${money(s.roll.profit)}</td><td class="n pos">+${(100 * (s.roll.profit / s.rule.profit - 1)).toFixed(1)}%</td><td class="n">${pct(s.rule.served / s.rule.demand)}</td><td class="n">${pct(s.roll.served / s.roll.demand)}</td></tr>`).join('') + '</tbody>';
+
+// ---------- prescriptions (computed from the replayed day)
+(function () {
+  const hourSum = v => Array.from({length: 24}, (_, hh) => sum(v.slice(hh * 60 / SM, (hh + 1) * 60 / SM)));
+  const eRoll = hourSum(P.roll.s.energy), eRule = hourSum(P.rule.s.energy), eTot = sum(eRoll), eTotR = sum(eRule);
+  const night = sum(eRoll.slice(0, 7)) / eTot, peakHours = [7, 8, 9, 16, 17, 18, 19, 20];
+  const peakRoll = sum(peakHours.map(hh => eRoll[hh])) / eTot, peakRule = sum(peakHours.map(hh => eRule[hh])) / eTotR;
+  const best = eRoll.indexOf(Math.max(...eRoll));
+  const name = id => Z[zIdx[id]].name;
+  const blocks = [['Night (00–06)', 0, 6], ['Morning (06–10)', 6, 10], ['Midday (10–16)', 10, 16], ['Evening (16–24)', 16, 24]];
+  const corr = blocks.map(([lab, a, b]) => { const acc = {};
+    for (let t = a * 60 / SM; t < b * 60 / SM; t++) for (const [o, d, n] of P.roll.z.flows[t]) { const key = o + '>' + d; acc[key] = (acc[key] || 0) + n; }
+    const top = Object.entries(acc).sort((x, y) => y[1] - x[1]).slice(0, 3);
+    return `<li><b>${lab}</b>: ${top.length ? top.map(([key, n]) => { const [o, d] = key.split('>').map(Number); return `${name(o)} → ${name(d)}${depotZ.has(d) ? ' (depot)' : ''} (${n})`; }).join('; ') : 'almost none'}</li>`; }).join('');
+  const t7 = 7 * 60 / SM;
+  const idleTop = k => Z.map((z, i) => [z.name, P[k].z.idle[t7][i]]).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const evening = k => sum(lostS(k).slice(17 * 60 / SM, 21 * 60 / SM));
+  const avgFare = P.roll.revenue / P.roll.served;
+  const peakChg = M.depots.map((dp, j) => [dp.name, Math.max(...P.roll.z.chg.map(r => r[j])), dp.plugs]);
+  const items = [
+    ['1', 'Charge at night, not at the peaks', `<p>Put ${Math.round(100 * night)}% of the day's energy into the batteries between midnight and 7 am (busiest hour: ${String(best).padStart(2, '0')}:00). During the peaks (7–10 am, 4–9 pm) the model charges only ${(100 * peakRoll).toFixed(0)}% of its energy, against ${(100 * peakRule).toFixed(0)}% for the rule, which sends low cars to charge exactly when riders are waiting.</p>`],
+    ['2', 'Move empty cars before demand arrives', `<p>The model drives cars empty toward where riders will appear, mostly before the morning rush. Busiest empty-trip corridors (cars moved in the replayed day):</p><ul>${corr}</ul>`],
+    ['3', 'Have cars waiting in the right places at 7 am', `<p>Free cars at 07:00, top zones:</p><ul><li><b>Rolling horizon</b>: ${idleTop('roll').map(([n, c]) => `${n} (${c})`).join(', ')}</li><li><b>Today's rule</b>: ${idleTop('rule').map(([n, c]) => `${n} (${c})`).join(', ')}</li></ul>`],
+    ['4', 'The evening peak needs more cars, not a better plan', `<p>Between 5 and 9 pm both policies lose a similar number of riders (${fmt0(evening('rule'))} for the rule, ${fmt0(evening('roll'))} for the rolling horizon): the fleet is simply too small. At an average fare of $${avgFare.toFixed(0)}, that is about ${money(evening('roll') * avgFare)} of fares left on the table each evening, the case for adding cars (compare with a car's daily cost).</p>`],
+    ['5', 'Depot capacity is not the bottleneck at this size', `<p>Peak cars charging at the same time vs. usable plugs (plugs limited by the grid connection, ${M.q.toFixed(0)} kW per car): ${peakChg.map(([n, c, p]) => `${n} ${c.toFixed(0)}/${p}`).join(', ')}. Depots could be smaller, or tested tighter, before chargers start to limit the fleet.</p>`],
+    ['6', 'Re-plan every 10 minutes', `<p>The plan is re-solved every 10 minutes over the next ${M.H * SM / 60} hours from the real fleet state, and only the next 10 minutes are applied. A fixed plan made in advance would not adapt when demand differs from the forecast.</p>`]];
+  document.getElementById('presc').innerHTML = items.map(([n, h, b]) => `<div class="card"><h3><span class="num">${n}</span>${h}</h3>${b}</div>`).join('');
+  document.getElementById('method').innerHTML = [
+    `<b>Read the real fleet</b>: where each car is, its battery in kWh, and when cars on a trip will be free.`,
+    `<b>Plan the next ${M.H * SM / 60} hours</b> with the LP (zones × 10-min slots × ${M.L} battery levels of ${(M.q * SM / 60).toFixed(0)} kWh), using the average demand as the forecast. Cars still around at the end of the window are valued with the full-day LP's dual prices, so the plan does not drain batteries just before its horizon ends.`,
+    `<b>Apply only the next 10 minutes</b>, rounded to whole cars: which cars charge and which drive empty, and where.`,
+    `<b>Simulate</b>: real riders appear minute by minute and take the nearest free car (pickup ${M.pickup} min in the same zone, at most 10 min). Then repeat, ${T} times a day.`
+  ].map(x => `<li>${x}</li>`).join('');
+  document.getElementById('hint-rule').textContent = 'charge below 20%, no repositioning';
+  document.getElementById('hint-roll').textContent = `re-plans every ${SM} min`;
+})();
+</script>
