@@ -127,7 +127,7 @@ Assumptions and column mapping: [`data/README.md`](data/README.md).
 
 ## Team
 
-Aaron Atlan ([@aaronatlan](https://github.com/aaronatlan)), Solal Abitbol ([@solal24](https://github.com/solal24)), [@IsmaA24](https://github.com/IsmaA24).
+Aaron Atlan ([@aaronatlan](https://github.com/aaronatlan)), Solal Abitbol ([@solal24](https://github.com/solal24)), Ismael Ameur ([@IsmaA24](https://github.com/IsmaA24)).
 
 ## References
 
